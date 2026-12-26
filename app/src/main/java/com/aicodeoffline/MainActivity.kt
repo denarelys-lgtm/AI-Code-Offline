@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.os.StatFs
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.ViewGroup
@@ -18,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -160,12 +162,19 @@ class MainActivity : Activity() {
             showMessage("Selecciona un archivo con extensión .gguf.")
             return
         }
+        val expectedSize = queryFileSize(uri)
+        val available = StatFs(filesDir.absolutePath).availableBytes
+        if (expectedSize > 0 && expectedSize + 128L * 1024 * 1024 > available) {
+            showMessage("No hay suficiente espacio libre para copiar este modelo. Libera almacenamiento e inténtalo de nuevo.")
+            return
+        }
         status.text = "Copiando modelo al almacenamiento privado…"
         appScope.launch {
             try {
                 val destination = withContext(Dispatchers.IO) {
                     val models = File(filesDir, "models").apply { mkdirs() }
-                    val target = File(models, name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+                    val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val target = File(models, safeName + "-" + UUID.randomUUID().toString().take(8))
                     contentResolver.openInputStream(uri)?.use { input ->
                         FileOutputStream(target).use { output -> input.copyTo(output) }
                     } ?: error("No se pudo abrir el modelo.")
@@ -329,7 +338,7 @@ class MainActivity : Activity() {
         val projectContext = prefs.getString("last_project_report", "").orEmpty()
         val fullPrompt = if (projectContext.isBlank()) prompt else
             "Perfil técnico local del proyecto (puede estar incompleto):\n" +
-                projectContext + "\nSolicitud del usuario:\n" + prompt
+                projectContext.take(6000) + "\nSolicitud del usuario:\n" + prompt
         appScope.launch {
             try {
                 val local = ensureEngine()
@@ -390,6 +399,18 @@ class MainActivity : Activity() {
                 File(dir, "project.properties").takeIf { it.exists() }
                     ?.readLines()?.firstOrNull { it.startsWith("name=") }?.substringAfter("=") ?: dir.name
             }
+    }
+
+    private fun queryFileSize(uri: Uri): Long {
+        var size = -1L
+        val cursor = contentResolver.query(uri, null, null, null, null)
+        cursor?.use {
+            if (it.moveToFirst()) {
+                val index = it.getColumnIndex(OpenableColumns.SIZE)
+                if (index >= 0 && !it.isNull(index)) size = it.getLong(index)
+            }
+        }
+        return size
     }
 
     private fun queryDisplayName(uri: Uri): String {
