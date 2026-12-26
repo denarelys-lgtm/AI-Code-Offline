@@ -48,12 +48,12 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = background
         window.navigationBarColor = background
-        window.decorView.setBackgroundColor(background)
+        window.decorView.setBackgroundColor(this@MainActivity.background)
         val scroll = ScrollView(this)
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(26), dp(20), dp(28))
-            setBackgroundColor(background)
+            setBackgroundColor(this@MainActivity.background)
         }
         scroll.addView(content)
         setContentView(scroll)
@@ -109,7 +109,7 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(panelColor)
             minHeight = dp(110)
-            textIsSelectable = true
+            setTextIsSelectable(true)
         }
         content.addView(chatLog)
         chatInput = EditText(this).apply {
@@ -371,7 +371,7 @@ class MainActivity : Activity() {
                 textSize = 12f
                 setTextColor(Color.WHITE)
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                textIsSelectable = true
+                setTextIsSelectable(true)
             }
             val scroll = ScrollView(this).apply { addView(preview) }
             AlertDialog.Builder(this)
@@ -510,7 +510,7 @@ class MainActivity : Activity() {
             textSize = 11f
             setTextColor(Color.WHITE)
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            textIsSelectable = true
+            setTextIsSelectable(true)
         }
         val scroll = ScrollView(this).apply { addView(preview) }
         AlertDialog.Builder(this)
@@ -568,7 +568,7 @@ class MainActivity : Activity() {
                     textSize = 12f
                     setTextColor(Color.WHITE)
                     setPadding(dp(14), dp(14), dp(14), dp(14))
-                    textIsSelectable = true
+                    setTextIsSelectable(true)
                 }
                 val reportScroll = ScrollView(this@MainActivity).apply {
                     addView(reportView)
