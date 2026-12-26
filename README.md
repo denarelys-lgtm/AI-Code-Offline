@@ -17,6 +17,10 @@ A private, text-only Android coding assistant built around local GGUF inference.
 - GitHub Actions builds a debug APK for `arm64-v8a`.
 - A reproducible mobile memory profile starts llama.cpp with a 4096-token context and 256-token batch to reduce peak memory on phones.
 
+## Multiple local GGUF models
+
+The model screen supports importing multiple GGUF files, switching between installed models, persisting the active model, and keeping a separate chat history per model. The previously selected single GGUF remains available as the recovery model. Initial architecture checks are limited to `qwen2`, `llama`, and `mistral`; see [multi-model integration notes](docs/MULTI_MODEL_SELECTOR.md). Each GGUF still requires an on-device load test; a successful APK build does not certify every third-party model.
+
 ## Target device
 
 The initial native build targets `arm64-v8a` and Android 13 or newer. The app is being tuned for modern phones with substantial RAM, including the Redmi Note 14 Pro+ 5G. Model compatibility and speed depend on the GGUF architecture, quantization, context size, thermals, and available memory.
