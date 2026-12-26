@@ -177,15 +177,25 @@ class MainActivity : Activity() {
                     val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
                     val baseName = safeName.removeSuffix(".gguf")
                     val target = File(models, baseName + "-" + UUID.randomUUID().toString().take(8) + ".gguf")
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(target).use { output -> input.copyTo(output) }
-                    } ?: error("No se pudo abrir el modelo.")
-                    target
+                    val temporary = File(models, target.name + ".partial")
+                    try {
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(temporary).use { output ->
+                                input.copyTo(output)
+                                output.fd.sync()
+                            }
+                        } ?: error("No se pudo abrir el modelo.")
+                        val magic = ByteArray(4)
+                        val validMagic = temporary.inputStream().use { it.read(magic) == 4 &&
+                            magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46)) }
+                        require(validMagic) { "El archivo seleccionado no contiene una cabecera GGUF válida." }
+                        require(temporary.renameTo(target)) { "No se pudo guardar el modelo completo." }
+                        target
+                    } finally {
+                        if (temporary.exists()) temporary.delete()
+                    }
                 }
-                prefs.edit().putString("model_name", destination.name)
-                    .putString("model_path", destination.absolutePath).apply()
-                modelStatus.text = destination.name + " • " + formatBytes(destination.length())
-                status.text = "Modelo copiado. Inicializando llama.cpp y cargando el modelo…"
+                status.text = "Modelo copiado y validado. Inicializando llama.cpp…"
                 val local = ensureEngine()
                 val metadata = local.inspectModel(destination.absolutePath)
                 val modelDescription = listOfNotNull(
@@ -201,6 +211,8 @@ class MainActivity : Activity() {
                         prefs.getString("system_prompt", DEFAULT_SYSTEM_PROMPT) ?: DEFAULT_SYSTEM_PROMPT
                     )
                 }
+                prefs.edit().putString("model_name", destination.name)
+                    .putString("model_path", destination.absolutePath).apply()
                 status.text = "Modelo cargado y listo para conversar sin conexión."
             } catch (error: Throwable) {
                 status.text = "No se pudo cargar el modelo: " + (error.message ?: error.javaClass.simpleName)
