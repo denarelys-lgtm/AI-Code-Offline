@@ -173,6 +173,14 @@ class MainActivity : Activity() {
                 modelStatus.text = destination.name + " • " + formatBytes(destination.length())
                 status.text = "Modelo copiado. Inicializando llama.cpp y cargando el modelo…"
                 val local = ensureEngine()
+                val metadata = local.inspectModel(destination.absolutePath)
+                val modelDescription = listOfNotNull(
+                    metadata.basic.name,
+                    metadata.basic.sizeLabel,
+                    metadata.architecture?.architecture
+                ).distinct().joinToString(" • ")
+                modelStatus.text = destination.name + " • " + formatBytes(destination.length()) +
+                    if (modelDescription.isNotBlank()) "\\n" + modelDescription else ""
                 withContext(Dispatchers.IO) {
                     local.loadModel(
                         destination.absolutePath,
@@ -225,7 +233,8 @@ class MainActivity : Activity() {
                     val root = workspace.workingDirectory(id) ?: error("No se encontró la copia de trabajo.")
                     ProjectAnalyzer().analyze(root)
                 }
-                status.text = "Análisis local terminado. No se envió código fuera del dispositivo."
+                prefs.edit().putString("last_project_report", report.toReadableText().take(18000)).apply()
+                status.text = "Análisis local terminado. El perfil queda disponible como contexto del chat."
                 val reportView = TextView(this@MainActivity).apply {
                     text = report.toReadableText()
                     textSize = 12f
@@ -290,8 +299,22 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Instrucciones del sistema").setView(editor)
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Guardar") { _, _ ->
-                prefs.edit().putString("system_prompt", editor.text.toString()).apply()
+                val prompt = editor.text.toString().trim()
+                prefs.edit().putString("system_prompt", prompt).apply()
                 buildScreen()
+                val modelPath = prefs.getString("model_path", null)
+                if (!modelPath.isNullOrBlank() && File(modelPath).isFile) {
+                    appScope.launch {
+                        try {
+                            status.text = "Aplicando las nuevas instrucciones al modelo…"
+                            withContext(Dispatchers.IO) { ensureEngine().loadModel(modelPath, prompt) }
+                            status.text = "Instrucciones actualizadas. El modelo está listo."
+                        } catch (error: Throwable) {
+                            status.text = "No se pudieron aplicar las instrucciones: " +
+                                (error.message ?: error.javaClass.simpleName)
+                        }
+                    }
+                }
             }.show()
     }
 
