@@ -30,6 +30,17 @@ static void aichat_capture_log_callback(enum ggml_log_level level, const char * 
     const int prio = android_log_prio_from_ggml(level);
     if (ai_should_log(prio)) __android_log_write(prio, LOG_TAG, text ? text : "");
 }""",
+    """    ggml_backend_load_all_from_path(path_to_backend);
+    env->ReleaseStringUTFChars(nativeLibDir, path_to_backend);""":
+        """    ggml_backend_load_all_from_path(path_to_backend);
+    if (ggml_backend_reg_count() == 0) {
+        LOGw("No backend loaded from nativeLibraryDir; retrying default backend search.");
+        ggml_backend_load_all();
+    }
+    for (size_t i = 0; i < ggml_backend_reg_count(); ++i) {
+        LOGi("Registered GGML backend: %s", ggml_backend_reg_name(ggml_backend_reg_get(i)));
+    }
+    env->ReleaseStringUTFChars(nativeLibDir, path_to_backend);""",
     "llama_log_set(aichat_android_log_callback, nullptr);":
         "llama_log_set(aichat_capture_log_callback, nullptr);",
     "    auto *model = llama_model_load_from_file(model_path, model_params);":
