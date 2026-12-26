@@ -1,0 +1,48 @@
+package com.aicodeoffline
+
+import android.content.Context
+import com.arm.aichat.AiChat
+import com.arm.aichat.InferenceEngine
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+
+/**
+ * Small app-facing adapter around the pinned upstream llama.cpp Android binding.
+ * All model files are app-private paths; the model itself is never bundled.
+ */
+class LocalAiEngine(context: Context) {
+    private val engine = AiChat.getInferenceEngine(context.applicationContext)
+
+    suspend fun initialize() {
+        val result = engine.state.first {
+            it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error
+        }
+        if (result is InferenceEngine.State.Error) {
+            throw result.exception
+        }
+    }
+
+    suspend fun loadModel(path: String, systemPrompt: String) {
+        initialize()
+        when (engine.state.value) {
+            is InferenceEngine.State.ModelReady -> engine.cleanUp()
+            is InferenceEngine.State.Error -> engine.cleanUp()
+            else -> Unit
+        }
+        engine.loadModel(path)
+        engine.setSystemPrompt(systemPrompt)
+    }
+
+    fun generate(prompt: String, maxTokens: Int = 512): Flow<String> =
+        engine.sendUserPrompt(prompt, maxTokens)
+
+    fun unload() {
+        engine.cleanUp()
+    }
+
+    fun close() {
+        engine.destroy()
+    }
+
+    fun state(): InferenceEngine.State = engine.state.value
+}
