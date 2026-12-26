@@ -57,6 +57,21 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace :app:assembleDebug
 
+      - name: Verify CPU backends are inside the APK
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          echo "Checking packaged arm64-v8a GGML CPU backends in $APK"
+          unzip -Z1 "$APK" | grep -E '^lib/arm64-v8a/libggml-cpu[^/]*\.so        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Code-Offline-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+ || {
+            echo "ERROR: no libggml-cpu*.so backend found in APK"
+            exit 1
+          }
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
