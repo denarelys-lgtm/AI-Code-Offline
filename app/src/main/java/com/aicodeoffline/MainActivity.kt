@@ -556,7 +556,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         appScope.cancel()
-        try { aiEngine?.close() } catch (_: Throwable) { }
+        // The upstream engine is an application-wide singleton; keep it alive across Activity recreation.
         aiEngine = null
         super.onDestroy()
     }
