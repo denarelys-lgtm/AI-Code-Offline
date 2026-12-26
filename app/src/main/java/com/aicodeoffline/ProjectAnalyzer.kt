@@ -89,6 +89,12 @@ class ProjectAnalyzer {
                     stopped = true
                     return
                 }
+                val lowerName = file.name.lowercase()
+                if (lowerName.startsWith(".env") ||
+                    lowerName in setOf("id_rsa", "id_ed25519", "secrets.json", "credentials.json") ||
+                    file.extension.lowercase() in setOf("pem", "key", "p12", "pfx", "jks", "keystore")) {
+                    continue
+                }
                 val relative = file.relativeTo(root).invariantSeparatorsPath
                 val extension = file.extension.lowercase()
                 extensions[extension]?.let { languageCounts[it] = (languageCounts[it] ?: 0) + 1 }
