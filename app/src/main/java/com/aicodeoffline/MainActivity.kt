@@ -303,7 +303,13 @@ class MainActivity : Activity() {
                         .onEnter { dir ->
                             dir == root || dir.name !in setOf(".git", ".gradle", "build", "node_modules", ".idea", "dist")
                         }
-                        .filter { it.isFile && it.length() <= 256 * 1024L }
+                        .filter {
+                            val lower = it.name.lowercase()
+                            it.isFile && it.length() <= 256 * 1024L &&
+                                !lower.startsWith(".env") &&
+                                lower !in setOf("id_rsa", "id_ed25519", "secrets.json", "credentials.json") &&
+                                it.extension.lowercase() !in setOf("pem", "key", "p12", "pfx", "jks", "keystore")
+                        }
                         .take(500)
                         .toList()
                 }
