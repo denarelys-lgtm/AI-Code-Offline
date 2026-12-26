@@ -258,6 +258,7 @@ class MainActivity : Activity() {
             .setItems(labels) { _, index ->
                 val selected = paths[index]
                 if (selected == active) return@setItems
+                persistChatHistory()
                 status.text = "Validando y cambiando modelo…"
                 appScope.launch {
                     try {
