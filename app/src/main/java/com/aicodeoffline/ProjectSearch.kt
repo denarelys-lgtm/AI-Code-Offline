@@ -35,7 +35,7 @@ class ProjectSearch {
             .onEnter { dir -> dir == root || dir.name !in ignoredDirectories }
             .filter { file ->
                 val lower = file.name.lowercase()
-                file.isFile && file.length() in 1..MAX_FILE_BYTES &&
+                file.isFile && file.length() in 1L..MAX_FILE_BYTES &&
                     !lower.startsWith(".env") && lower !in secretNames &&
                     file.extension.lowercase() !in secretExtensions
             }
