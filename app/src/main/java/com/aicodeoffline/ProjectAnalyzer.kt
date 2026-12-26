@@ -96,6 +96,8 @@ class ProjectAnalyzer {
                     continue
                 }
                 val relative = file.relativeTo(root).invariantSeparatorsPath
+                digest.update(relative.toByteArray(Charsets.UTF_8))
+                digest.update(file.length().toString().toByteArray(Charsets.UTF_8))
                 val extension = file.extension.lowercase()
                 extensions[extension]?.let { languageCounts[it] = (languageCounts[it] ?: 0) + 1 }
                 if (file.name in BUILD_FILE_NAMES || file.name.endsWith(".gradle.kts")) {
@@ -110,7 +112,6 @@ class ProjectAnalyzer {
                 val bytes = try { file.readBytes() } catch (_: Exception) { continue }
                 if (bytes.any { it == 0.toByte() }) continue
                 indexedBytes += bytes.size
-                digest.update(relative.toByteArray(Charsets.UTF_8))
                 digest.update(bytes)
                 val text = bytes.toString(Charsets.UTF_8)
                 text.lineSequence().forEachIndexed { lineIndex, line ->
