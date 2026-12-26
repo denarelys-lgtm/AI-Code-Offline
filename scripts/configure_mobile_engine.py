@@ -12,6 +12,8 @@ replacements = {
         "constexpr int   DEFAULT_CONTEXT_SIZE    = 4096;",
     "constexpr int   BATCH_SIZE              = 512;":
         "constexpr int   BATCH_SIZE              = 256;",
+    "constexpr int   N_THREADS_MAX           = 4;":
+        "constexpr int   N_THREADS_MAX           = 6;",
     "#include <unistd.h>":
         "#include <unistd.h>\n#include <mutex>",
     "static common_sampler                   * g_sampler;":
