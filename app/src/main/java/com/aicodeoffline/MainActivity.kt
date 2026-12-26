@@ -119,7 +119,7 @@ class MainActivity : Activity() {
             "Sin permiso INTERNET. El ZIP original se conserva separado de la copia de trabajo. La importación limita tamaños y bloquea rutas inseguras. No se ejecuta código importado.",
             12f, muted
         ))
-        content.addView(label("Versión 0.2.0 • Desarrollo activo", 12f, muted).apply {
+        content.addView(label("Versión 0.3.0 • Desarrollo activo", 12f, muted).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(26), 0, 0)
         })
@@ -222,7 +222,7 @@ class MainActivity : Activity() {
         val prompt = chatInput.text.toString().trim()
         if (prompt.isEmpty()) return
         chatInput.text.clear()
-        chatLog.text = chatLog.text.toString() + "\\n\\nTú: " + prompt + "\\nIA: "
+        chatLog.text = chatLog.text.toString() + "\n\nTú: " + prompt + "\nIA: "
         appScope.launch {
             try {
                 val local = ensureEngine()
@@ -233,9 +233,9 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-                chatLog.append("\\n")
+                chatLog.append("\n")
             } catch (error: Throwable) {
-                chatLog.append("\\n[Error: " + (error.message ?: error.javaClass.simpleName) + "]")
+                chatLog.append("\n[Error: " + (error.message ?: error.javaClass.simpleName) + "]")
                 status.text = "No se pudo generar la respuesta. Comprueba que el modelo esté cargado."
             }
         }
