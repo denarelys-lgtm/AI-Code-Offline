@@ -59,7 +59,7 @@ class ProjectWorkspace(context: Context) {
                     val entry = zip.nextEntry ?: break
                     count++
                     require(count <= MAX_ENTRIES) { "El ZIP contiene demasiados elementos." }
-                    val normalized = entry.name.replace('\\\\', '/')
+                    val normalized = entry.name.replace('\\', '/')
                     require(!normalized.startsWith("/") && !Regex("^[A-Za-z]:").containsMatchIn(normalized)) {
                         "El ZIP contiene una ruta absoluta no permitida."
                     }
