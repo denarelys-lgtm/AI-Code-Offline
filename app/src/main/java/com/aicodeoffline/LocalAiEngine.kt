@@ -51,8 +51,12 @@ class LocalAiEngine(context: Context) {
         engine.sendUserPrompt(prompt, maxTokens)
 
     fun unload() {
-        engine.cleanUp()
+        if (engine.state.value is InferenceEngine.State.ModelReady) {
+            engine.cleanUp()
+        }
     }
+
+    fun isModelReady(): Boolean = engine.state.value is InferenceEngine.State.ModelReady
 
     fun close() {
         when (engine.state.value) {
