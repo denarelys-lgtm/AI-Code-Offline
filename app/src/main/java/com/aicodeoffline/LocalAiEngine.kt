@@ -22,7 +22,7 @@ class LocalAiEngine(context: Context) {
     suspend fun initialize() {
         val result = withTimeout(60_000) {
             engine.state.first {
-                it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error
+                it is InferenceEngine.State.Initialized || it is InferenceEngine.State.ModelReady || it is InferenceEngine.State.Error
             }
         }
         if (result is InferenceEngine.State.Error) {
