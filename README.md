@@ -13,6 +13,7 @@ A private, text-only Android coding assistant built around local GGUF inference.
 - ZIP path traversal protection and limits for archive size, expanded size, entry count, and per-file size.
 - Project import never executes scripts or build tasks.
 - GitHub Actions builds a debug APK for `arm64-v8a`.
+- A reproducible mobile memory profile starts llama.cpp with a 4096-token context and 256-token batch to reduce peak memory on phones.
 
 ## Target device
 
