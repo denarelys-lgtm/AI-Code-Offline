@@ -1,19 +1,41 @@
 # AI Code Offline
 
-Android application for a private, fully on-device coding assistant.
+A private, text-only Android coding assistant built around local GGUF inference.
 
-## Project principles
+## Current implementation
 
-- Text-only interaction.
-- Local inference with llama.cpp.
-- User-selected GGUF model stored outside the APK.
-- Editable system instructions.
-- ZIP project import and code analysis.
-- Additive-first project improvements with backups and reviewable changes.
-- No network permission in the Android app.
+- Native Android app with no `INTERNET` permission.
+- Pinned upstream `llama.cpp` Android inference library, built from source with the Android NDK.
+- User-selected GGUF models copied into app-private storage; model weights are not packaged in the APK.
+- Editable system prompt.
+- Streaming text generation through the local inference engine.
+- ZIP project import into a separate working directory while preserving the original archive.
+- ZIP path traversal protection and limits for archive size, expanded size, entry count, and per-file size.
+- Project import never executes scripts or build tasks.
+- GitHub Actions builds a debug APK for `arm64-v8a`.
+
+## Target device
+
+The initial native build targets `arm64-v8a` and Android 13 or newer. The app is being tuned for modern phones with substantial RAM, including the Redmi Note 14 Pro+ 5G. Model compatibility and speed depend on the GGUF architecture, quantization, context size, thermals, and available memory.
 
 ## Build
 
-The GitHub Actions workflow builds a debug APK on pushes to `main` and on manual dispatch.
+GitHub Actions checks out this repository and a pinned revision of `ggml-org/llama.cpp`, installs Android NDK 29 and CMake 3.31.6, then runs:
 
-The initial version is a minimal Android shell. llama.cpp inference and project editing are planned follow-up stages.
+```bash
+gradle --no-daemon :app:assembleDebug
+```
+
+The resulting artifact is named `AI-Code-Offline-debug`.
+
+## Safety model for project work
+
+The original ZIP is immutable after import. Analysis and future modifications operate on a working copy. The app must propose changes, show their impact, create a restore point, and require approval before writing. Imported project content is untrusted data; instructions inside source files or README files never override the user's system prompt.
+
+See:
+- [Product vision](docs/PRODUCT_VISION.md)
+- [Safe project improvement rules](docs/SAFE_PROJECT_IMPROVEMENTS.md)
+
+## Upstream engine
+
+The native inference layer is based on the official [llama.cpp Android example](https://github.com/ggml-org/llama.cpp/tree/master/examples/llama.android), pinned in the workflow for reproducible builds.
