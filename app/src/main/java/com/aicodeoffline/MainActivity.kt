@@ -180,7 +180,7 @@ class MainActivity : Activity() {
                     metadata.architecture?.architecture
                 ).distinct().joinToString(" • ")
                 modelStatus.text = destination.name + " • " + formatBytes(destination.length()) +
-                    if (modelDescription.isNotBlank()) "\\n" + modelDescription else ""
+                    if (modelDescription.isNotBlank()) "\n" + modelDescription else ""
                 withContext(Dispatchers.IO) {
                     local.loadModel(
                         destination.absolutePath,
@@ -269,11 +269,15 @@ class MainActivity : Activity() {
         if (prompt.isEmpty()) return
         chatInput.text.clear()
         chatLog.text = chatLog.text.toString() + "\n\nTú: " + prompt + "\nIA: "
+        val projectContext = prefs.getString("last_project_report", "").orEmpty()
+        val fullPrompt = if (projectContext.isBlank()) prompt else
+            "Perfil técnico local del proyecto (puede estar incompleto):\n" +
+                projectContext + "\nSolicitud del usuario:\n" + prompt
         appScope.launch {
             try {
                 val local = ensureEngine()
                 withContext(Dispatchers.IO) {
-                    local.generate(prompt).collect { token ->
+                    local.generate(fullPrompt).collect { token ->
                         withContext(Dispatchers.Main) {
                             chatLog.append(token)
                         }
