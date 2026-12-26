@@ -359,6 +359,9 @@ class MainActivity : Activity() {
                 .setTitle(relative)
                 .setView(scroll)
                 .setNegativeButton("Cerrar", null)
+                .setNeutralButton("Proponer cambio") { _, _ ->
+                    createFileProposal(root, file, source)
+                }
                 .setPositiveButton("Usar como contexto") { _, _ ->
                     prefs.edit().putString(
                         "selected_file_context",
@@ -370,6 +373,105 @@ class MainActivity : Activity() {
         } catch (error: Throwable) {
             showMessage("No se pudo mostrar el archivo: " + (error.message ?: error.javaClass.simpleName))
         }
+    }
+
+    private fun createFileProposal(root: File, file: File, original: String) {
+        val projectId = prefs.getString("last_project_id", null)
+        if (projectId.isNullOrBlank()) return
+        val relative = file.relativeTo(root).invariantSeparatorsPath
+        val reasonInput = EditText(this).apply {
+            hint = "Qué mejora aporta este cambio"
+            setTextColor(Color.WHITE)
+        }
+        val contentInput = EditText(this).apply {
+            setText(original)
+            minLines = 12
+            gravity = Gravity.TOP
+            setTextColor(Color.WHITE)
+            setTextIsSelectable(false)
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            addView(label("Motivo del cambio", 12f, accent, true))
+            addView(reasonInput)
+            addView(label("Contenido propuesto (puedes pegar aquí el código generado en el chat)", 12f, accent, true))
+            addView(contentInput)
+        }
+        val scroll = ScrollView(this).apply { addView(layout) }
+        AlertDialog.Builder(this)
+            .setTitle("Proponer cambio • " + relative)
+            .setView(scroll)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Guardar propuesta y revisar") { _, _ ->
+                val reason = reasonInput.text.toString().trim()
+                val proposed = contentInput.text.toString()
+                appScope.launch {
+                    try {
+                        val proposal = withContext(Dispatchers.IO) {
+                            SafeProjectEditor(this@MainActivity).createProposal(
+                                projectId, relative, proposed, reason
+                            )
+                        }
+                        reviewFileProposal(projectId, proposal, original, proposed)
+                    } catch (error: Throwable) {
+                        showMessage("No se pudo crear la propuesta: " + (error.message ?: error.javaClass.simpleName))
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun reviewFileProposal(
+        projectId: String,
+        proposal: SafeProjectEditor.Proposal,
+        original: String,
+        proposed: String
+    ) {
+        val preview = TextView(this).apply {
+            text = "ARCHIVO ORIGINAL\n" + original.take(5000) +
+                "\n\nCONTENIDO PROPUESTO\n" + proposed.take(5000) +
+                "\n\nHuella anterior: " + (proposal.originalHash ?: "archivo nuevo") +
+                "\nHuella nueva: " + proposal.proposedHash
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            textIsSelectable = true
+        }
+        val scroll = ScrollView(this).apply { addView(preview) }
+        AlertDialog.Builder(this)
+            .setTitle("Revisión antes de aplicar")
+            .setMessage("El archivo original no se ha modificado. La aplicación creará una copia de seguridad.")
+            .setView(scroll)
+            .setNegativeButton("No aplicar", null)
+            .setPositiveButton("Aplicar a la copia de trabajo") { _, _ ->
+                appScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            SafeProjectEditor(this@MainActivity).apply(projectId, proposal.id)
+                        }
+                        AlertDialog.Builder(this@MainActivity)
+                            .setMessage("Cambio aplicado. El original ZIP sigue intacto.")
+                            .setNegativeButton("Cerrar", null)
+                            .setPositiveButton("Deshacer cambio") { _, _ ->
+                                appScope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            SafeProjectEditor(this@MainActivity).rollback(projectId, proposal.id)
+                                        }
+                                        showMessage("Se restauró el archivo anterior.")
+                                    } catch (error: Throwable) {
+                                        showMessage("No se pudo restaurar: " + (error.message ?: error.javaClass.simpleName))
+                                    }
+                                }
+                            }
+                            .show()
+                    } catch (error: Throwable) {
+                        showMessage("No se pudo aplicar el cambio: " + (error.message ?: error.javaClass.simpleName))
+                    }
+                }
+            }
+            .show()
     }
 
     private fun analyzeLastProject() {
