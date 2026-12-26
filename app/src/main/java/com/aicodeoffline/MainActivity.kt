@@ -127,7 +127,7 @@ class MainActivity : Activity() {
             "Sin permiso INTERNET. El ZIP original se conserva separado de la copia de trabajo. La importación limita tamaños y bloquea rutas inseguras. No se ejecuta código importado.",
             12f, muted
         ))
-        content.addView(label("Versión 0.3.0 • Desarrollo activo", 12f, muted).apply {
+        content.addView(label("Versión 0.3.1 • Desarrollo activo", 12f, muted).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(26), 0, 0)
         })
