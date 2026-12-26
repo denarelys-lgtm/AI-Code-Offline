@@ -51,6 +51,8 @@ class LocalAiEngine(context: Context) {
     fun generate(prompt: String, maxTokens: Int = 512): Flow<String> =
         engine.sendUserPrompt(prompt, maxTokens)
 
+    suspend fun benchmark(): String = engine.bench(pp = 256, tg = 32, pl = 1, nr = 1)
+
     fun unload() {
         if (engine.state.value is InferenceEngine.State.ModelReady) {
             engine.cleanUp()
