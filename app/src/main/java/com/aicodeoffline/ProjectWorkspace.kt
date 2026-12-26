@@ -106,6 +106,14 @@ class ProjectWorkspace(context: Context) {
         }
     }
 
+
+    fun workingDirectory(projectId: String): File? {
+        require(projectId.matches(Regex("[0-9a-fA-F-]{36}"))) { "Identificador de proyecto no válido." }
+        val project = File(root, projectId).canonicalFile
+        require(project.parentFile == root.canonicalFile) { "Ruta de proyecto no válida." }
+        return File(project, "working").takeIf { it.isDirectory }
+    }
+
     fun listProjects(): List<File> =
         root.listFiles()?.filter { File(it, "working").isDirectory }?.sortedByDescending { it.lastModified() }
             ?: emptyList()
