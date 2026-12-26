@@ -174,7 +174,8 @@ class MainActivity : Activity() {
                 val destination = withContext(Dispatchers.IO) {
                     val models = File(filesDir, "models").apply { mkdirs() }
                     val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                    val target = File(models, safeName + "-" + UUID.randomUUID().toString().take(8))
+                    val baseName = safeName.removeSuffix(".gguf")
+                    val target = File(models, baseName + "-" + UUID.randomUUID().toString().take(8) + ".gguf")
                     contentResolver.openInputStream(uri)?.use { input ->
                         FileOutputStream(target).use { output -> input.copyTo(output) }
                     } ?: error("No se pudo abrir el modelo.")
