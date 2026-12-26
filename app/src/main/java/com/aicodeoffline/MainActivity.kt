@@ -121,13 +121,14 @@ class MainActivity : Activity() {
         }
         content.addView(chatInput)
         content.addView(actionButton("Enviar al modelo local") { sendPrompt() })
+        content.addView(actionButton("Medir velocidad del modelo") { runBenchmark() })
         content.addView(actionButton("Borrar historial de conversación") { clearChatHistory() })
         content.addView(section("PRIVACIDAD Y SEGURIDAD"))
         content.addView(label(
             "Sin permiso INTERNET. El ZIP original se conserva separado de la copia de trabajo. La importación limita tamaños y bloquea rutas inseguras. No se ejecuta código importado.",
             12f, muted
         ))
-        content.addView(label("Versión 0.3.1 • Desarrollo activo", 12f, muted).apply {
+        content.addView(label("Versión 0.3.2 • Optimización de rendimiento", 12f, muted).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(26), 0, 0)
         })
@@ -244,6 +245,25 @@ class MainActivity : Activity() {
                 status.text = "Modelo cargado y listo para conversar sin conexión."
             } catch (error: Throwable) {
                 status.text = "No se pudo cargar el modelo: " + (error.message ?: error.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun runBenchmark() {
+        val local = aiEngine
+        if (local == null || !local.isModelReady()) {
+            showMessage("Primero carga el modelo GGUF para medir su velocidad.")
+            return
+        }
+        status.text = "Midiendo velocidad de inferencia… No cierres la aplicación."
+        appScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { local.benchmark() }
+                status.text = "Prueba de rendimiento terminada."
+                showMessage("Rendimiento del modelo\n\n$result")
+            } catch (error: Throwable) {
+                status.text = "No se pudo medir la velocidad: " +
+                    (error.message ?: error.javaClass.simpleName)
             }
         }
     }
