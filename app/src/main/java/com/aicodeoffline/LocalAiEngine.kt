@@ -37,11 +37,12 @@ class LocalAiEngine(context: Context) {
     }
 
     suspend fun loadModel(path: String, systemPrompt: String) {
+        if (engine.state.value is InferenceEngine.State.Error) {
+            engine.cleanUp()
+        }
         initialize()
-        when (engine.state.value) {
-            is InferenceEngine.State.ModelReady -> engine.cleanUp()
-            is InferenceEngine.State.Error -> engine.cleanUp()
-            else -> Unit
+        if (engine.state.value is InferenceEngine.State.ModelReady) {
+            engine.cleanUp()
         }
         engine.loadModel(path)
         engine.setSystemPrompt(systemPrompt)
