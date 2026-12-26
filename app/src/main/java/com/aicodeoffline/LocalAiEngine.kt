@@ -48,7 +48,7 @@ class LocalAiEngine(context: Context) {
         engine.setSystemPrompt(systemPrompt)
     }
 
-    fun setSystemPrompt(prompt: String) {
+    suspend fun setSystemPrompt(prompt: String) {
         engine.setSystemPrompt(prompt)
     }
 
