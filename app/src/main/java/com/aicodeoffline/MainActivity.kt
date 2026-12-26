@@ -272,7 +272,7 @@ class MainActivity : Activity() {
             try {
                 val result = workspace.importZip(uri, name)
                 runOnUiThread {
-                    prefs.edit().putString("last_project_id", result.projectId).apply()
+                    prefs.edit().putString("last_project_id", result.projectId).remove("last_project_report").remove("selected_file_context").apply()
                     status.text = "Proyecto importado: " + result.projectName + ". Original y copia de trabajo conservados."
                     projectStatus.text = projectSummary()
                     showMessage(
