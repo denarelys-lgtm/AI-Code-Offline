@@ -3,7 +3,12 @@ package com.aicodeoffline
 import android.content.Context
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
+import com.arm.aichat.gguf.GgufMetadata
+import com.arm.aichat.gguf.GgufMetadataReader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import java.io.FileInputStream
 import kotlinx.coroutines.flow.first
 
 /**
@@ -19,6 +24,12 @@ class LocalAiEngine(context: Context) {
         }
         if (result is InferenceEngine.State.Error) {
             throw result.exception
+        }
+    }
+
+    suspend fun inspectModel(path: String): GgufMetadata = withContext(Dispatchers.IO) {
+        FileInputStream(path).use { input ->
+            GgufMetadataReader.create().readStructuredMetadata(input)
         }
     }
 
