@@ -5,14 +5,18 @@ plugins {
 
 android {
     namespace = "com.aicodeoffline"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.aicodeoffline"
-        minSdk = 26
+        minSdk = 33
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     compileOptions {
@@ -27,4 +31,9 @@ android {
     buildFeatures {
         buildConfig = true
     }
+}
+
+dependencies {
+    implementation(project(":lib"))
+    implementation(libs.kotlinx.coroutines.android)
 }
