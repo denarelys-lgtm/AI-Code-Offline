@@ -101,6 +101,7 @@ class MainActivity : Activity() {
         content.addView(actionButton("Importar proyecto ZIP") { chooseFile(REQUEST_PROJECT) })
         content.addView(actionButton("Actualizar lista de proyectos") { projectStatus.text = projectSummary() })
         content.addView(actionButton("Generar Project DNA (análisis local)") { analyzeLastProject() })
+        content.addView(actionButton("Explorar archivos y elegir contexto") { exploreProjectFiles() })
 
         content.addView(section("CHAT LOCAL"))
         chatLog = label(prefs.getString("chat_history", "Todavía no hay mensajes.") ?: "Todavía no hay mensajes.", 13f, Color.WHITE).apply {
@@ -286,6 +287,73 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun exploreProjectFiles() {
+        val id = prefs.getString("last_project_id", null)
+        if (id.isNullOrBlank()) {
+            showMessage("Primero importa un proyecto ZIP.")
+            return
+        }
+        appScope.launch {
+            try {
+                val root = withContext(Dispatchers.IO) {
+                    workspace.workingDirectory(id) ?: error("No se encontró la copia de trabajo.")
+                }
+                val files = withContext(Dispatchers.IO) {
+                    root.walkTopDown()
+                        .onEnter { dir ->
+                            dir == root || dir.name !in setOf(".git", ".gradle", "build", "node_modules", ".idea", "dist")
+                        }
+                        .filter { it.isFile && it.length() <= 256 * 1024L }
+                        .take(500)
+                        .toList()
+                }
+                if (files.isEmpty()) {
+                    showMessage("No se encontraron archivos de texto pequeños para mostrar.")
+                    return@launch
+                }
+                val labels = files.map { it.relativeTo(root).invariantSeparatorsPath }.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Archivos del proyecto")
+                    .setItems(labels) { _, index -> previewProjectFile(root, files[index]) }
+                    .setNegativeButton("Cerrar", null)
+                    .show()
+            } catch (error: Throwable) {
+                status.text = "No se pudo abrir el explorador: " + (error.message ?: error.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun previewProjectFile(root: File, file: File) {
+        try {
+            val bytes = file.readBytes()
+            require(bytes.none { it == 0.toByte() }) { "El archivo parece binario y no se mostrará." }
+            val relative = file.relativeTo(root).invariantSeparatorsPath
+            val source = bytes.toString(Charsets.UTF_8)
+            val preview = TextView(this).apply {
+                text = source
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                textIsSelectable = true
+            }
+            val scroll = ScrollView(this).apply { addView(preview) }
+            AlertDialog.Builder(this)
+                .setTitle(relative)
+                .setView(scroll)
+                .setNegativeButton("Cerrar", null)
+                .setPositiveButton("Usar como contexto") { _, _ ->
+                    prefs.edit().putString(
+                        "selected_file_context",
+                        "Archivo: " + relative + "\n" + source.take(12000)
+                    ).apply()
+                    showMessage("El contenido de " + relative + " se añadirá al contexto de tus próximas preguntas.")
+                }
+                .show()
+        } catch (error: Throwable) {
+            showMessage("No se pudo mostrar el archivo: " + (error.message ?: error.javaClass.simpleName))
+        }
+    }
+
     private fun analyzeLastProject() {
         val id = prefs.getString("last_project_id", null)
         if (id.isNullOrBlank()) {
@@ -337,9 +405,14 @@ class MainActivity : Activity() {
         chatLog.text = chatLog.text.toString() + "\n\nTú: " + prompt + "\nIA: "
         persistChatHistory()
         val projectContext = prefs.getString("last_project_report", "").orEmpty()
-        val fullPrompt = if (projectContext.isBlank()) prompt else
-            "Perfil técnico local del proyecto (puede estar incompleto):\n" +
-                projectContext.take(6000) + "\nSolicitud del usuario:\n" + prompt
+        val selectedFile = prefs.getString("selected_file_context", "").orEmpty()
+        val contextParts = listOf(
+            projectContext.take(6000),
+            selectedFile.take(12000)
+        ).filter { it.isNotBlank() }
+        val fullPrompt = if (contextParts.isEmpty()) prompt else
+            "Contexto local del proyecto (puede estar incompleto):\n" +
+                contextParts.joinToString("\n\n") + "\nSolicitud del usuario:\n" + prompt
         appScope.launch {
             try {
                 val local = ensureEngine()
