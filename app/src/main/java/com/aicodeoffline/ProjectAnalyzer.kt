@@ -99,10 +99,10 @@ class ProjectAnalyzer {
                     entries += relative
                 }
                 if (file.length() > MAX_TEXT_FILE_BYTES || indexedBytes >= MAX_INDEX_BYTES) {
-                    return@for
+                    continue
                 }
-                val bytes = try { file.readBytes() } catch (_: Exception) { return@for }
-                if (bytes.any { it == 0.toByte() }) return@for
+                val bytes = try { file.readBytes() } catch (_: Exception) { continue }
+                if (bytes.any { it == 0.toByte() }) continue
                 indexedBytes += bytes.size
                 digest.update(relative.toByteArray(Charsets.UTF_8))
                 digest.update(bytes)
