@@ -145,7 +145,7 @@ class SafeProjectEditor(context: Context) {
     private fun resolveInside(root: File, relativePath: String): File {
         require(relativePath.isNotBlank() && !relativePath.startsWith("/") &&
             !Regex("^[A-Za-z]:").containsMatchIn(relativePath)) { "Ruta absoluta no permitida." }
-        val normalized = relativePath.replace('\\\\', '/')
+        val normalized = relativePath.replace('\\', '/')
         require(normalized.split('/').none { it.isBlank() || it == "." || it == ".." }) {
             "La ruta contiene segmentos no permitidos."
         }
