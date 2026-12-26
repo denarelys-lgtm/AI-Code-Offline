@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "AICodeOffline"
 
 include(":app")
+include(":lib")
+project(":lib").projectDir = file("llama.cpp/examples/llama.android/lib")
