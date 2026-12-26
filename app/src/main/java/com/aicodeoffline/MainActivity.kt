@@ -265,6 +265,24 @@ class MainActivity : Activity() {
             .setPositiveButton("Borrar") { _, _ ->
                 prefs.edit().remove("chat_history").apply()
                 chatLog.text = "Todavía no hay mensajes."
+                val modelPath = prefs.getString("model_path", null)
+                if (!modelPath.isNullOrBlank() && File(modelPath).isFile) {
+                    appScope.launch {
+                        try {
+                            status.text = "Reiniciando el contexto del modelo…"
+                            withContext(Dispatchers.IO) {
+                                ensureEngine().loadModel(
+                                    modelPath,
+                                    prefs.getString("system_prompt", DEFAULT_SYSTEM_PROMPT) ?: DEFAULT_SYSTEM_PROMPT
+                                )
+                            }
+                            status.text = "Historial y contexto del modelo reiniciados."
+                        } catch (error: Throwable) {
+                            status.text = "Historial borrado; no se pudo reiniciar el modelo: " +
+                                (error.message ?: error.javaClass.simpleName)
+                        }
+                    }
+                }
             }
             .show()
     }
