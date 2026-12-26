@@ -424,15 +424,27 @@ class MainActivity : Activity() {
         persistChatHistory()
         val projectContext = prefs.getString("last_project_report", "").orEmpty()
         val selectedFile = prefs.getString("selected_file_context", "").orEmpty()
-        val contextParts = listOf(
-            projectContext.take(3000),
-            selectedFile.take(5000)
+        val fixedContext = listOf(
+            projectContext.take(2000),
+            selectedFile.take(3500)
         ).filter { it.isNotBlank() }
-        val fullPrompt = if (contextParts.isEmpty()) prompt else
-            "Contexto local del proyecto (puede estar incompleto):\n" +
-                contextParts.joinToString("\n\n") + "\nSolicitud del usuario:\n" + prompt
         appScope.launch {
             try {
+                val projectId = prefs.getString("last_project_id", null)
+                val retrievedContext = if (projectId.isNullOrBlank()) "" else {
+                    withContext(Dispatchers.IO) {
+                        val root = workspace.workingDirectory(projectId)
+                        if (root == null) "" else ProjectSearch().search(root, prompt)
+                            .joinToString("\n\n") { match ->
+                                "ARCHIVO " + match.path + " (relevancia " +
+                                    "%.2f".format(match.score) + ")\n" + match.excerpt
+                            }.take(3500)
+                    }
+                }
+                val contextParts = fixedContext + listOf(retrievedContext).filter { it.isNotBlank() }
+                val fullPrompt = if (contextParts.isEmpty()) prompt else
+                    "Contexto recuperado localmente del proyecto. Puede estar incompleto; verifica antes de concluir:\n" +
+                        contextParts.joinToString("\n\n") + "\nSolicitud del usuario:\n" + prompt
                 val local = ensureEngine()
                 if (!local.isModelReady()) error("Primero carga un modelo GGUF.")
                 withContext(Dispatchers.IO) {
