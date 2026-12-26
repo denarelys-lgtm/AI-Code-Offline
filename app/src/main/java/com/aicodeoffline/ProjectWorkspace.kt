@@ -63,8 +63,8 @@ class ProjectWorkspace(context: Context) {
                     require(!normalized.startsWith("/") && !Regex("^[A-Za-z]:").containsMatchIn(normalized)) {
                         "El ZIP contiene una ruta absoluta no permitida."
                     }
-                    val segments = normalized.split('/')
-                    require(segments.none { it == ".." || it.isEmpty() && normalized != "" }) {
+                    val segments = normalized.trimEnd('/').split('/')
+                    require(segments.isNotEmpty() && segments.none { it.isEmpty() || it == ".." || it == "." }) {
                         "El ZIP contiene una ruta insegura."
                     }
                     val target = File(workingDir, normalized).canonicalFile
