@@ -425,8 +425,8 @@ class MainActivity : Activity() {
         val projectContext = prefs.getString("last_project_report", "").orEmpty()
         val selectedFile = prefs.getString("selected_file_context", "").orEmpty()
         val contextParts = listOf(
-            projectContext.take(6000),
-            selectedFile.take(12000)
+            projectContext.take(3000),
+            selectedFile.take(5000)
         ).filter { it.isNotBlank() }
         val fullPrompt = if (contextParts.isEmpty()) prompt else
             "Contexto local del proyecto (puede estar incompleto):\n" +
