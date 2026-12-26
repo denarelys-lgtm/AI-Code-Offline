@@ -102,6 +102,7 @@ class MainActivity : Activity() {
         content.addView(actionButton("Actualizar lista de proyectos") { projectStatus.text = projectSummary() })
         content.addView(actionButton("Generar Project DNA (análisis local)") { analyzeLastProject() })
         content.addView(actionButton("Explorar archivos y elegir contexto") { exploreProjectFiles() })
+        content.addView(actionButton("Proponer archivo nuevo (solo añadir)") { createNewProjectFile() })
 
         content.addView(section("CHAT LOCAL"))
         chatLog = label(prefs.getString("chat_history", "Todavía no hay mensajes.") ?: "Todavía no hay mensajes.", 13f, Color.WHITE).apply {
@@ -391,6 +392,61 @@ class MainActivity : Activity() {
         } catch (error: Throwable) {
             showMessage("No se pudo mostrar el archivo: " + (error.message ?: error.javaClass.simpleName))
         }
+    }
+
+    private fun createNewProjectFile() {
+        val projectId = prefs.getString("last_project_id", null)
+        if (projectId.isNullOrBlank()) {
+            showMessage("Primero importa un proyecto ZIP.")
+            return
+        }
+        val pathInput = EditText(this).apply {
+            hint = "ruta/relativa/Archivo.kt"
+            setTextColor(Color.WHITE)
+        }
+        val reasonInput = EditText(this).apply {
+            hint = "Motivo de la nueva función"
+            setTextColor(Color.WHITE)
+        }
+        val contentInput = EditText(this).apply {
+            hint = "Contenido completo del nuevo archivo"
+            minLines = 10
+            gravity = Gravity.TOP
+            setTextColor(Color.WHITE)
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            addView(label("Ruta dentro del proyecto", 12f, accent, true))
+            addView(pathInput)
+            addView(label("Motivo", 12f, accent, true))
+            addView(reasonInput)
+            addView(label("Contenido", 12f, accent, true))
+            addView(contentInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Añadir archivo nuevo")
+            .setView(ScrollView(this).apply { addView(layout) })
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Crear propuesta") { _, _ ->
+                appScope.launch {
+                    try {
+                        val relative = pathInput.text.toString().trim()
+                        val reason = reasonInput.text.toString().trim()
+                        val proposed = contentInput.text.toString()
+                        val proposal = withContext(Dispatchers.IO) {
+                            SafeProjectEditor(this@MainActivity).createProposal(
+                                projectId, relative, proposed, reason
+                            )
+                        }
+                        reviewFileProposal(projectId, proposal, "", proposed)
+                    } catch (error: Throwable) {
+                        showMessage("No se pudo crear el archivo propuesto: " +
+                            (error.message ?: error.javaClass.simpleName))
+                    }
+                }
+            }
+            .show()
     }
 
     private fun createFileProposal(root: File, file: File, original: String) {
