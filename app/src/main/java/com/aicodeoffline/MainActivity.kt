@@ -85,6 +85,8 @@ class MainActivity : Activity() {
         modelStatus = label(prefs.getString("model_name", "Todavía no has seleccionado un modelo GGUF") ?: "", 14f, muted)
         content.addView(modelStatus)
         content.addView(actionButton("Seleccionar modelo GGUF") { chooseFile(REQUEST_MODEL) })
+        content.addView(actionButton("Cargar modelo guardado") { loadSavedModel() })
+        content.addView(actionButton("Liberar memoria del modelo") { unloadModel() })
         content.addView(label("El modelo se copia al almacenamiento privado. No se incluye en el APK.", 12f, muted))
 
         content.addView(section("INSTRUCCIONES DEL SISTEMA"))
@@ -99,7 +101,7 @@ class MainActivity : Activity() {
         content.addView(actionButton("Generar Project DNA (análisis local)") { analyzeLastProject() })
 
         content.addView(section("CHAT LOCAL"))
-        chatLog = label("Todavía no hay mensajes.", 13f, Color.WHITE).apply {
+        chatLog = label(prefs.getString("chat_history", "Todavía no hay mensajes.") ?: "Todavía no hay mensajes.", 13f, Color.WHITE).apply {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(panelColor)
             minHeight = dp(110)
@@ -115,6 +117,7 @@ class MainActivity : Activity() {
         }
         content.addView(chatInput)
         content.addView(actionButton("Enviar al modelo local") { sendPrompt() })
+        content.addView(actionButton("Borrar historial de conversación") { clearChatHistory() })
         content.addView(section("PRIVACIDAD Y SEGURIDAD"))
         content.addView(label(
             "Sin permiso INTERNET. El ZIP original se conserva separado de la copia de trabajo. La importación limita tamaños y bloquea rutas inseguras. No se ejecuta código importado.",
@@ -194,6 +197,59 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun loadSavedModel() {
+        val path = prefs.getString("model_path", null)
+        if (path.isNullOrBlank() || !File(path).isFile) {
+            showMessage("No hay un modelo guardado. Selecciona primero un archivo GGUF.")
+            return
+        }
+        appScope.launch {
+            try {
+                status.text = "Validando y cargando el modelo guardado…"
+                val local = ensureEngine()
+                val metadata = local.inspectModel(path)
+                withContext(Dispatchers.IO) {
+                    local.loadModel(
+                        path,
+                        prefs.getString("system_prompt", DEFAULT_SYSTEM_PROMPT) ?: DEFAULT_SYSTEM_PROMPT
+                    )
+                }
+                modelStatus.text = File(path).name + " • " +
+                    listOfNotNull(metadata.basic.name, metadata.basic.sizeLabel, metadata.architecture?.architecture)
+                        .distinct().joinToString(" • ")
+                status.text = "Modelo cargado y listo para conversar sin conexión."
+            } catch (error: Throwable) {
+                status.text = "No se pudo cargar el modelo: " + (error.message ?: error.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun unloadModel() {
+        appScope.launch {
+            try {
+                withContext(Dispatchers.IO) { aiEngine?.unload() }
+                status.text = "Memoria del modelo liberada."
+            } catch (error: Throwable) {
+                status.text = "No se pudo liberar el modelo: " + (error.message ?: error.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun clearChatHistory() {
+        AlertDialog.Builder(this)
+            .setMessage("¿Borrar el historial local de esta conversación?")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Borrar") { _, _ ->
+                prefs.edit().remove("chat_history").apply()
+                chatLog.text = "Todavía no hay mensajes."
+            }
+            .show()
+    }
+
+    private fun persistChatHistory() {
+        prefs.edit().putString("chat_history", chatLog.text.toString().takeLast(50000)).apply()
+    }
+
     private fun importProject(uri: Uri) {
         val name = queryDisplayName(uri)
         if (!name.lowercase().endsWith(".zip")) {
@@ -269,6 +325,7 @@ class MainActivity : Activity() {
         if (prompt.isEmpty()) return
         chatInput.text.clear()
         chatLog.text = chatLog.text.toString() + "\n\nTú: " + prompt + "\nIA: "
+        persistChatHistory()
         val projectContext = prefs.getString("last_project_report", "").orEmpty()
         val fullPrompt = if (projectContext.isBlank()) prompt else
             "Perfil técnico local del proyecto (puede estar incompleto):\n" +
@@ -276,6 +333,7 @@ class MainActivity : Activity() {
         appScope.launch {
             try {
                 val local = ensureEngine()
+                if (!local.isModelReady()) error("Primero carga un modelo GGUF.")
                 withContext(Dispatchers.IO) {
                     local.generate(fullPrompt).collect { token ->
                         withContext(Dispatchers.Main) {
@@ -284,8 +342,10 @@ class MainActivity : Activity() {
                     }
                 }
                 chatLog.append("\n")
+                persistChatHistory()
             } catch (error: Throwable) {
                 chatLog.append("\n[Error: " + (error.message ?: error.javaClass.simpleName) + "]")
+                persistChatHistory()
                 status.text = "No se pudo generar la respuesta. Comprueba que el modelo esté cargado."
             }
         }
