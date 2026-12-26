@@ -96,6 +96,7 @@ class MainActivity : Activity() {
         content.addView(projectStatus)
         content.addView(actionButton("Importar proyecto ZIP") { chooseFile(REQUEST_PROJECT) })
         content.addView(actionButton("Actualizar lista de proyectos") { projectStatus.text = projectSummary() })
+        content.addView(actionButton("Generar Project DNA (análisis local)") { analyzeLastProject() })
 
         content.addView(section("CHAT LOCAL"))
         chatLog = label("Todavía no hay mensajes.", 13f, Color.WHITE).apply {
@@ -196,6 +197,7 @@ class MainActivity : Activity() {
             try {
                 val result = workspace.importZip(uri, name)
                 runOnUiThread {
+                    prefs.edit().putString("last_project_id", result.projectId).apply()
                     status.text = "Proyecto importado: " + result.projectName + ". Original y copia de trabajo conservados."
                     projectStatus.text = projectSummary()
                     showMessage(
@@ -208,6 +210,41 @@ class MainActivity : Activity() {
                 runOnUiThread { status.text = "Importación cancelada: " + (error.message ?: "ZIP no válido") }
             }
         }.start()
+    }
+
+    private fun analyzeLastProject() {
+        val id = prefs.getString("last_project_id", null)
+        if (id.isNullOrBlank()) {
+            showMessage("Primero importa un proyecto ZIP.")
+            return
+        }
+        status.text = "Generando Project DNA en el dispositivo…"
+        appScope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    val root = workspace.workingDirectory(id) ?: error("No se encontró la copia de trabajo.")
+                    ProjectAnalyzer().analyze(root)
+                }
+                status.text = "Análisis local terminado. No se envió código fuera del dispositivo."
+                val reportView = TextView(this@MainActivity).apply {
+                    text = report.toReadableText()
+                    textSize = 12f
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                    textIsSelectable = true
+                }
+                val reportScroll = ScrollView(this@MainActivity).apply {
+                    addView(reportView)
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Project DNA • " + report.rootName)
+                    .setView(reportScroll)
+                    .setPositiveButton("Cerrar", null)
+                    .show()
+            } catch (error: Throwable) {
+                status.text = "No se pudo analizar el proyecto: " + (error.message ?: error.javaClass.simpleName)
+            }
+        }
     }
 
     private suspend fun ensureEngine(): LocalAiEngine {
