@@ -4,12 +4,14 @@ A private, text-only Android coding assistant built around local GGUF inference.
 
 ## Current implementation
 
-- Native Android app with no `INTERNET` permission.
+- Native Android app with no `INTERNET` permission and Android cloud backup disabled for private model/project files.
 - Pinned upstream `llama.cpp` Android inference library, built from source with the Android NDK.
 - User-selected GGUF models copied into app-private storage; model weights are not packaged in the APK.
 - Editable system prompt.
 - Streaming text generation through the local inference engine.
 - ZIP project import into a separate working directory while preserving the original archive.
+- Project DNA technical reconnaissance, a local file explorer, and selectable source-file context for chat.
+- Review-first reversible file proposal engine with content hashes, backups, stale-file detection, and guarded rollback.
 - ZIP path traversal protection and limits for archive size, expanded size, entry count, and per-file size.
 - Project import never executes scripts or build tasks.
 - GitHub Actions builds a debug APK for `arm64-v8a`.
