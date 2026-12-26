@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.FileInputStream
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 
 /**
  * Small app-facing adapter around the pinned upstream llama.cpp Android binding.
@@ -19,8 +20,10 @@ class LocalAiEngine(context: Context) {
     private val engine = AiChat.getInferenceEngine(context.applicationContext)
 
     suspend fun initialize() {
-        val result = engine.state.first {
-            it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error
+        val result = withTimeout(60_000) {
+            engine.state.first {
+                it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error
+            }
         }
         if (result is InferenceEngine.State.Error) {
             throw result.exception
@@ -52,7 +55,14 @@ class LocalAiEngine(context: Context) {
     }
 
     fun close() {
-        engine.destroy()
+        when (engine.state.value) {
+            is InferenceEngine.State.ModelReady -> {
+                engine.cleanUp()
+                engine.destroy()
+            }
+            is InferenceEngine.State.Initialized -> engine.destroy()
+            else -> Unit
+        }
     }
 
     fun state(): InferenceEngine.State = engine.state.value
