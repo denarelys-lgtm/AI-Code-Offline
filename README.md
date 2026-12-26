@@ -10,7 +10,7 @@ A private, text-only Android coding assistant built around local GGUF inference.
 - Editable system prompt.
 - Streaming text generation through the local inference engine.
 - ZIP project import into a separate working directory while preserving the original archive.
-- Project DNA technical reconnaissance, a local file explorer, and selectable source-file context for chat.
+- Project DNA technical reconnaissance, a local file explorer, selectable source-file context, and Offline Code Radar (BM25 retrieval) to find relevant code snippets automatically for each project question.
 - Review-first reversible file proposal engine with content hashes, backups, stale-file detection, and guarded rollback.
 - ZIP path traversal protection and limits for archive size, expanded size, entry count, and per-file size.
 - Project import never executes scripts or build tasks.
