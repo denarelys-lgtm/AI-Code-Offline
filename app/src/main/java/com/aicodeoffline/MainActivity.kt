@@ -18,6 +18,13 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : Activity() {
     private val background = Color.rgb(15, 18, 25)
@@ -28,6 +35,10 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var modelStatus: TextView
     private lateinit var projectStatus: TextView
+    private lateinit var chatLog: TextView
+    private lateinit var chatInput: EditText
+    private var aiEngine: LocalAiEngine? = null
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs by lazy { getSharedPreferences("aicodeoffline", MODE_PRIVATE) }
     private val workspace by lazy { ProjectWorkspace(this) }
 
@@ -45,6 +56,16 @@ class MainActivity : Activity() {
         scroll.addView(content)
         setContentView(scroll)
         buildScreen()
+        appScope.launch {
+            try {
+                val local = withContext(Dispatchers.IO) { LocalAiEngine(applicationContext) }
+                withContext(Dispatchers.IO) { local.initialize() }
+                aiEngine = local
+                status.text = "Motor llama.cpp inicializado. Selecciona un modelo GGUF para cargarlo."
+            } catch (error: Throwable) {
+                status.text = "Motor nativo no disponible: " + (error.message ?: error.javaClass.simpleName)
+            }
+        }
     }
 
     private fun buildScreen() {
@@ -77,10 +98,22 @@ class MainActivity : Activity() {
         content.addView(actionButton("Actualizar lista de proyectos") { projectStatus.text = projectSummary() })
 
         content.addView(section("CHAT LOCAL"))
-        content.addView(label(
-            "No se simulan respuestas: el chat se habilitará cuando llama.cpp esté integrado y probado con un modelo real.",
-            13f, muted
-        ))
+        chatLog = label("Todavía no hay mensajes.", 13f, Color.WHITE).apply {
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(panelColor)
+            minHeight = dp(110)
+            textIsSelectable = true
+        }
+        content.addView(chatLog)
+        chatInput = EditText(this).apply {
+            hint = "Escribe una pregunta de programación…"
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            minLines = 2
+            gravity = Gravity.TOP
+        }
+        content.addView(chatInput)
+        content.addView(actionButton("Enviar al modelo local") { sendPrompt() })
         content.addView(section("PRIVACIDAD Y SEGURIDAD"))
         content.addView(label(
             "Sin permiso INTERNET. El ZIP original se conserva separado de la copia de trabajo. La importación limita tamaños y bloquea rutas inseguras. No se ejecuta código importado.",
@@ -124,23 +157,32 @@ class MainActivity : Activity() {
             return
         }
         status.text = "Copiando modelo al almacenamiento privado…"
-        Thread {
+        appScope.launch {
             try {
-                val models = File(filesDir, "models").apply { mkdirs() }
-                val destination = File(models, name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
-                contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(destination).use { output -> input.copyTo(output) }
-                } ?: error("No se pudo abrir el modelo.")
+                val destination = withContext(Dispatchers.IO) {
+                    val models = File(filesDir, "models").apply { mkdirs() }
+                    val target = File(models, name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(target).use { output -> input.copyTo(output) }
+                    } ?: error("No se pudo abrir el modelo.")
+                    target
+                }
                 prefs.edit().putString("model_name", destination.name)
                     .putString("model_path", destination.absolutePath).apply()
-                runOnUiThread {
-                    modelStatus.text = destination.name + " • " + formatBytes(destination.length())
-                    status.text = "Modelo copiado. Falta integrar su carga y generación con el motor nativo."
+                modelStatus.text = destination.name + " • " + formatBytes(destination.length())
+                status.text = "Modelo copiado. Inicializando llama.cpp y cargando el modelo…"
+                val local = ensureEngine()
+                withContext(Dispatchers.IO) {
+                    local.loadModel(
+                        destination.absolutePath,
+                        prefs.getString("system_prompt", DEFAULT_SYSTEM_PROMPT) ?: DEFAULT_SYSTEM_PROMPT
+                    )
                 }
-            } catch (error: Exception) {
-                runOnUiThread { status.text = "No se pudo copiar el modelo: " + (error.message ?: "error desconocido") }
+                status.text = "Modelo cargado y listo para conversar sin conexión."
+            } catch (error: Throwable) {
+                status.text = "No se pudo cargar el modelo: " + (error.message ?: error.javaClass.simpleName)
             }
-        }.start()
+        }
     }
 
     private fun importProject(uri: Uri) {
@@ -166,6 +208,37 @@ class MainActivity : Activity() {
                 runOnUiThread { status.text = "Importación cancelada: " + (error.message ?: "ZIP no válido") }
             }
         }.start()
+    }
+
+    private suspend fun ensureEngine(): LocalAiEngine {
+        aiEngine?.let { return it }
+        val local = withContext(Dispatchers.IO) { LocalAiEngine(applicationContext) }
+        withContext(Dispatchers.IO) { local.initialize() }
+        aiEngine = local
+        return local
+    }
+
+    private fun sendPrompt() {
+        val prompt = chatInput.text.toString().trim()
+        if (prompt.isEmpty()) return
+        chatInput.text.clear()
+        chatLog.text = chatLog.text.toString() + "\\n\\nTú: " + prompt + "\\nIA: "
+        appScope.launch {
+            try {
+                val local = ensureEngine()
+                withContext(Dispatchers.IO) {
+                    local.generate(prompt).collect { token ->
+                        withContext(Dispatchers.Main) {
+                            chatLog.append(token)
+                        }
+                    }
+                }
+                chatLog.append("\\n")
+            } catch (error: Throwable) {
+                chatLog.append("\\n[Error: " + (error.message ?: error.javaClass.simpleName) + "]")
+                status.text = "No se pudo generar la respuesta. Comprueba que el modelo esté cargado."
+            }
+        }
     }
 
     private fun editSystemPrompt() {
@@ -242,6 +315,13 @@ class MainActivity : Activity() {
         bytes >= 1024L * 1024 * 1024 -> "%.2f GB".format(bytes / (1024.0 * 1024 * 1024))
         bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / (1024.0 * 1024))
         else -> "$bytes bytes"
+    }
+
+    override fun onDestroy() {
+        appScope.cancel()
+        try { aiEngine?.close() } catch (_: Throwable) { }
+        aiEngine = null
+        super.onDestroy()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
