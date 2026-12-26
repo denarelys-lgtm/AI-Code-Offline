@@ -48,6 +48,10 @@ class LocalAiEngine(context: Context) {
         engine.setSystemPrompt(systemPrompt)
     }
 
+    fun setSystemPrompt(prompt: String) {
+        engine.setSystemPrompt(prompt)
+    }
+
     fun generate(prompt: String, maxTokens: Int = 512): Flow<String> =
         engine.sendUserPrompt(prompt, maxTokens)
 

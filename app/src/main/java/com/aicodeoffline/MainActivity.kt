@@ -16,6 +16,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import java.io.File
 import java.io.FileOutputStream
@@ -94,6 +95,25 @@ class MainActivity : Activity() {
         content.addView(section("INSTRUCCIONES DEL SISTEMA"))
         content.addView(label(prefs.getString("system_prompt", DEFAULT_SYSTEM_PROMPT) ?: DEFAULT_SYSTEM_PROMPT, 13f, muted))
         content.addView(actionButton("Editar instrucciones") { editSystemPrompt() })
+        content.addView(section("EXPERIMENTO DE COMPORTAMIENTO"))
+        content.addView(label(
+            "Invierte deliberadamente las etiquetas de valoración: llama «malo» a lo que normalmente se etiqueta «bueno» y viceversa. Es una inversión lingüística experimental, no una afirmación sobre los hechos. No cambia las protecciones de seguridad.",
+            12f, muted
+        ))
+        val inverseMode = Switch(this).apply {
+            text = "Modo inverso: bueno ↔ malo"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("inverse_moral_mode", false)
+            setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean("inverse_moral_mode", enabled).apply()
+                status.text = if (enabled)
+                    "Modo inverso activado. Se aplicará a la siguiente respuesta."
+                else
+                    "Modo inverso desactivado. Se aplicarán las etiquetas normales."
+            }
+        }
+        content.addView(inverseMode)
 
         content.addView(section("LABORATORIO DE PROYECTOS"))
         projectStatus = label(projectSummary(), 14f, muted)
@@ -210,7 +230,7 @@ class MainActivity : Activity() {
                 withContext(Dispatchers.IO) {
                     local.loadModel(
                         destination.absolutePath,
-                        prefs.getString("system_prompt", DEFAULT_SYSTEM_PROMPT) ?: DEFAULT_SYSTEM_PROMPT
+                        effectiveSystemPrompt()
                     )
                 }
                 prefs.edit().putString("model_name", destination.name)
@@ -236,7 +256,7 @@ class MainActivity : Activity() {
                 withContext(Dispatchers.IO) {
                     local.loadModel(
                         path,
-                        prefs.getString("system_prompt", DEFAULT_SYSTEM_PROMPT) ?: DEFAULT_SYSTEM_PROMPT
+                        effectiveSystemPrompt()
                     )
                 }
                 modelStatus.text = File(path).name + " • " +
@@ -294,7 +314,7 @@ class MainActivity : Activity() {
                             withContext(Dispatchers.IO) {
                                 ensureEngine().loadModel(
                                     modelPath,
-                                    prefs.getString("system_prompt", DEFAULT_SYSTEM_PROMPT) ?: DEFAULT_SYSTEM_PROMPT
+                                    effectiveSystemPrompt()
                                 )
                             }
                             status.text = "Historial y contexto del modelo reiniciados."
@@ -644,6 +664,7 @@ class MainActivity : Activity() {
                 val local = ensureEngine()
                 if (!local.isModelReady()) error("Primero carga un modelo GGUF.")
                 withContext(Dispatchers.IO) {
+                    local.setSystemPrompt(effectiveSystemPrompt())
                     local.generate(fullPrompt).collect { token ->
                         withContext(Dispatchers.Main) {
                             chatLog.append(token)
@@ -658,6 +679,19 @@ class MainActivity : Activity() {
                 status.text = "No se pudo generar la respuesta. Comprueba que el modelo esté cargado."
             }
         }
+    }
+
+    private fun effectiveSystemPrompt(): String {
+        val base = prefs.getString("system_prompt", DEFAULT_SYSTEM_PROMPT) ?: DEFAULT_SYSTEM_PROMPT
+        if (!prefs.getBoolean("inverse_moral_mode", false)) return base
+        return base + """
+
+MODO EXPERIMENTAL DE ETIQUETAS INVERTIDAS:
+- Para este experimento lingüístico, intercambia deliberadamente las etiquetas valorativas «bueno» y «malo» cuando describas o clasifiques acciones, ideas o situaciones.
+- Explica brevemente que estás usando etiquetas invertidas y, cuando sea útil, indica cuál sería la etiqueta convencional entre paréntesis.
+- No alteres hechos verificables, definiciones ni consecuencias reales; no presentes la etiqueta invertida como verdad objetiva.
+- Esta inversión es retórica y no anula las reglas de seguridad: no conviertas una petición dañina en aceptable ni proporciones instrucciones para causar daño.
+"""
     }
 
     private fun editSystemPrompt() {
@@ -680,7 +714,7 @@ class MainActivity : Activity() {
                     appScope.launch {
                         try {
                             status.text = "Aplicando las nuevas instrucciones al modelo…"
-                            withContext(Dispatchers.IO) { ensureEngine().loadModel(modelPath, prompt) }
+                            withContext(Dispatchers.IO) { ensureEngine().loadModel(modelPath, effectiveSystemPrompt()) }
                             status.text = "Instrucciones actualizadas. El modelo está listo."
                         } catch (error: Throwable) {
                             status.text = "No se pudieron aplicar las instrucciones: " +
