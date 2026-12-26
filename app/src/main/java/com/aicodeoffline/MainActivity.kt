@@ -1,131 +1,255 @@
 package com.aicodeoffline
 
 import android.app.Activity
-import android.os.Bundle
+import android.app.AlertDialog
+import android.content.Intent
+import android.database.Cursor
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : Activity() {
-
-    private val backgroundColor = Color.rgb(15, 18, 25)
+    private val background = Color.rgb(15, 18, 25)
     private val panelColor = Color.rgb(26, 31, 42)
-    private val accentColor = Color.rgb(115, 145, 255)
-    private val secondaryText = Color.rgb(170, 180, 198)
+    private val accent = Color.rgb(115, 145, 255)
+    private val muted = Color.rgb(170, 180, 198)
+    private lateinit var content: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var modelStatus: TextView
+    private lateinit var projectStatus: TextView
+    private val prefs by lazy { getSharedPreferences("aicodeoffline", MODE_PRIVATE) }
+    private val workspace by lazy { ProjectWorkspace(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = backgroundColor
-        window.navigationBarColor = backgroundColor
-        window.decorView.setBackgroundColor(backgroundColor)
-
-        val root = LinearLayout(this).apply {
+        window.statusBarColor = background
+        window.navigationBarColor = background
+        window.decorView.setBackgroundColor(background)
+        val scroll = ScrollView(this)
+        content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(20))
-            setBackgroundColor(backgroundColor)
+            setPadding(dp(20), dp(26), dp(20), dp(28))
+            setBackgroundColor(background)
         }
-
-        val title = TextView(this).apply {
-            text = "AI Code Offline"
-            textSize = 25f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        root.addView(title)
-
-        val subtitle = TextView(this).apply {
-            text = "Tu asistente privado de programación"
-            textSize = 14f
-            setTextColor(secondaryText)
-            setPadding(0, dp(6), 0, dp(22))
-        }
-        root.addView(subtitle)
-
-        val statusPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            setBackgroundColor(panelColor)
-        }
-
-        val statusTitle = TextView(this).apply {
-            text = "PROYECTO INICIAL"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accentColor)
-        }
-        statusPanel.addView(statusTitle)
-
-        val statusMessage = TextView(this).apply {
-            text = "La aplicación base está instalada. El motor llama.cpp y el selector GGUF se incorporarán en las siguientes etapas."
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            setPadding(0, dp(10), 0, 0)
-        }
-        statusPanel.addView(statusMessage)
-        root.addView(statusPanel)
-
-        val sectionTitle = TextView(this).apply {
-            text = "PRÓXIMAS CAPACIDADES"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accentColor)
-            setPadding(0, dp(26), 0, dp(10))
-        }
-        root.addView(sectionTitle)
-
-        val capabilities = listOf(
-            "Chat de texto completamente local",
-            "Carga de modelos GGUF desde el almacenamiento",
-            "Instrucciones de sistema editables",
-            "Importación y análisis de proyectos ZIP",
-            "Mejoras de código con protección de archivos originales"
-        )
-
-        capabilities.forEach { capability ->
-            val item = TextView(this).apply {
-                text = "•  $capability"
-                textSize = 14f
-                setTextColor(secondaryText)
-                setPadding(0, dp(7), 0, dp(7))
-            }
-            root.addView(item)
-        }
-
-        val footer = TextView(this).apply {
-            text = "Diseñada para funcionar sin permisos de Internet."
-            textSize = 12f
-            setTextColor(secondaryText)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(24), 0, 0)
-        }
-        root.addView(footer)
-
-        val spacer = TextView(this)
-        root.addView(
-            spacer,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
-
-        val version = TextView(this).apply {
-            text = "Versión 0.1.0 • Base Android"
-            textSize = 12f
-            setTextColor(secondaryText)
-            gravity = Gravity.CENTER
-        }
-        root.addView(version)
-
-        setContentView(root)
+        scroll.addView(content)
+        setContentView(scroll)
+        buildScreen()
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun buildScreen() {
+        content.removeAllViews()
+        content.addView(label("AI CODE OFFLINE", 25f, Color.WHITE, true))
+        content.addView(label("Tu taller privado de desarrollo con IA local", 14f, muted).apply {
+            setPadding(0, dp(6), 0, dp(20))
+        })
+        val state = panel()
+        state.addView(label("ESTADO DEL SISTEMA", 12f, accent, true))
+        status = label("Aplicación local preparada. El motor de inferencia nativo está en integración.", 14f, Color.WHITE)
+        status.setPadding(0, dp(10), 0, 0)
+        state.addView(status)
+        content.addView(state)
+
+        content.addView(section("MODELO DE IA"))
+        modelStatus = label(prefs.getString("model_name", "Todavía no has seleccionado un modelo GGUF") ?: "", 14f, muted)
+        content.addView(modelStatus)
+        content.addView(actionButton("Seleccionar modelo GGUF") { chooseFile(REQUEST_MODEL) })
+        content.addView(label("El modelo se copia al almacenamiento privado. No se incluye en el APK.", 12f, muted))
+
+        content.addView(section("INSTRUCCIONES DEL SISTEMA"))
+        content.addView(label(prefs.getString("system_prompt", DEFAULT_SYSTEM_PROMPT) ?: DEFAULT_SYSTEM_PROMPT, 13f, muted))
+        content.addView(actionButton("Editar instrucciones") { editSystemPrompt() })
+
+        content.addView(section("LABORATORIO DE PROYECTOS"))
+        projectStatus = label(projectSummary(), 14f, muted)
+        content.addView(projectStatus)
+        content.addView(actionButton("Importar proyecto ZIP") { chooseFile(REQUEST_PROJECT) })
+        content.addView(actionButton("Actualizar lista de proyectos") { projectStatus.text = projectSummary() })
+
+        content.addView(section("CHAT LOCAL"))
+        content.addView(label(
+            "No se simulan respuestas: el chat se habilitará cuando llama.cpp esté integrado y probado con un modelo real.",
+            13f, muted
+        ))
+        content.addView(section("PRIVACIDAD Y SEGURIDAD"))
+        content.addView(label(
+            "Sin permiso INTERNET. El ZIP original se conserva separado de la copia de trabajo. La importación limita tamaños y bloquea rutas inseguras. No se ejecuta código importado.",
+            12f, muted
+        ))
+        content.addView(label("Versión 0.2.0 • Desarrollo activo", 12f, muted).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(26), 0, 0)
+        })
+    }
+
+    private fun chooseFile(requestCode: Int) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, if (requestCode == REQUEST_MODEL)
+                arrayOf("application/octet-stream", "application/x-gguf")
+            else arrayOf("application/zip", "application/x-zip-compressed"))
+        }
+        startActivityForResult(intent, requestCode)
+    }
+
+    @Deprecated("Platform document picker kept for broad Android compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: Exception) { }
+        when (requestCode) {
+            REQUEST_MODEL -> importModel(uri)
+            REQUEST_PROJECT -> importProject(uri)
+        }
+    }
+
+    private fun importModel(uri: Uri) {
+        val name = queryDisplayName(uri)
+        if (!name.lowercase().endsWith(".gguf")) {
+            showMessage("Selecciona un archivo con extensión .gguf.")
+            return
+        }
+        status.text = "Copiando modelo al almacenamiento privado…"
+        Thread {
+            try {
+                val models = File(filesDir, "models").apply { mkdirs() }
+                val destination = File(models, name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(destination).use { output -> input.copyTo(output) }
+                } ?: error("No se pudo abrir el modelo.")
+                prefs.edit().putString("model_name", destination.name)
+                    .putString("model_path", destination.absolutePath).apply()
+                runOnUiThread {
+                    modelStatus.text = destination.name + " • " + formatBytes(destination.length())
+                    status.text = "Modelo copiado. Falta integrar su carga y generación con el motor nativo."
+                }
+            } catch (error: Exception) {
+                runOnUiThread { status.text = "No se pudo copiar el modelo: " + (error.message ?: "error desconocido") }
+            }
+        }.start()
+    }
+
+    private fun importProject(uri: Uri) {
+        val name = queryDisplayName(uri)
+        if (!name.lowercase().endsWith(".zip")) {
+            showMessage("Selecciona un archivo .zip.")
+            return
+        }
+        status.text = "Analizando y extrayendo el proyecto de forma segura…"
+        Thread {
+            try {
+                val result = workspace.importZip(uri, name)
+                runOnUiThread {
+                    status.text = "Proyecto importado: " + result.projectName + ". Original y copia de trabajo conservados."
+                    projectStatus.text = projectSummary()
+                    showMessage(
+                        "Proyecto importado.\nElementos: " + result.fileCount +
+                        "\nTamaño expandido: " + formatBytes(result.expandedBytes) +
+                        "\nSHA-256: " + result.originalSha256.take(20) + "…"
+                    )
+                }
+            } catch (error: Exception) {
+                runOnUiThread { status.text = "Importación cancelada: " + (error.message ?: "ZIP no válido") }
+            }
+        }.start()
+    }
+
+    private fun editSystemPrompt() {
+        val editor = EditText(this).apply {
+            setText(prefs.getString("system_prompt", DEFAULT_SYSTEM_PROMPT))
+            minLines = 6
+            gravity = Gravity.TOP
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        AlertDialog.Builder(this).setTitle("Instrucciones del sistema").setView(editor)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Guardar") { _, _ ->
+                prefs.edit().putString("system_prompt", editor.text.toString()).apply()
+                buildScreen()
+            }.show()
+    }
+
+    private fun projectSummary(): String {
+        val projects = workspace.listProjects()
+        if (projects.isEmpty()) return "Todavía no has importado proyectos."
+        return "Proyectos guardados: " + projects.size + "\n" +
+            projects.take(8).joinToString("\n") { dir ->
+                File(dir, "project.properties").takeIf { it.exists() }
+                    ?.readLines()?.firstOrNull { it.startsWith("name=") }?.substringAfter("=") ?: dir.name
+            }
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        var result = "archivo"
+        val cursor: Cursor? = contentResolver.query(uri, null, null, null, null)
+        cursor?.use {
+            if (it.moveToFirst()) {
+                val index = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) result = it.getString(index) ?: result
+            }
+        }
+        return result
+    }
+
+    private fun panel() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        setBackgroundColor(panelColor)
+    }
+
+    private fun section(text: String) = label(text, 12f, accent, true).apply {
+        setPadding(0, dp(24), 0, dp(8))
+    }
+
+    private fun label(text: String, size: Float, color: Int, bold: Boolean = false) =
+        TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+
+    private fun actionButton(text: String, action: () -> Unit) = Button(this).apply {
+        this.text = text
+        isAllCaps = false
+        setOnClickListener { action() }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(7) }
+    }
+
+    private fun showMessage(message: String) {
+        AlertDialog.Builder(this).setMessage(message).setPositiveButton("Aceptar", null).show()
+    }
+
+    private fun formatBytes(bytes: Long): String = when {
+        bytes >= 1024L * 1024 * 1024 -> "%.2f GB".format(bytes / (1024.0 * 1024 * 1024))
+        bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / (1024.0 * 1024))
+        else -> "$bytes bytes"
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val REQUEST_MODEL = 4101
+        private const val REQUEST_PROJECT = 4102
+        private const val DEFAULT_SYSTEM_PROMPT =
+            "Eres un asistente experto en desarrollo de software. Explica tus decisiones, conserva las funciones existentes y nunca propongas eliminar código sin justificarlo."
+    }
 }
