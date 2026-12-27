@@ -32,7 +32,15 @@ class LocalAiEngine(context: Context) {
 
     suspend fun inspectModel(path: String): GgufMetadata = withContext(Dispatchers.IO) {
         FileInputStream(path).use { input ->
-            GgufMetadataReader.create().readStructuredMetadata(input)
+            // Keep tokenizer.chat_template so the app can diagnose chat-format issues.
+            // Large tokenizer arrays remain skipped to avoid excessive memory use.
+            GgufMetadataReader.create(
+                skipKeys = setOf(
+                    "tokenizer.ggml.scores",
+                    "tokenizer.ggml.tokens",
+                    "tokenizer.ggml.token_type"
+                )
+            ).readStructuredMetadata(input)
         }
     }
 
