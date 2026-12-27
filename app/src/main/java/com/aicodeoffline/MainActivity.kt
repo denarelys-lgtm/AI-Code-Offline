@@ -344,6 +344,9 @@ class MainActivity : Activity() {
         val modelFile = File(path)
         val tokenizer = metadata.tokenizer
         val chatTemplate = tokenizer?.chatTemplate
+        val fingerprintLabel = modelFile.name.substringAfterLast('-').removeSuffix(".gguf")
+            .takeIf { it.matches(Regex("[0-9a-fA-F]{16}")) }
+            ?: "no disponible (modelo importado con versión anterior)"
         modelDiagnostics = buildString {
             appendLine("Archivo: ${modelFile.name}")
             appendLine("Tamaño: ${modelFile.length()} bytes (${formatBytes(modelFile.length())})")
@@ -362,7 +365,7 @@ class MainActivity : Activity() {
             appendLine("Token BOS: ${tokenizer?.bosTokenId ?: "no declarado"}")
             appendLine("Token EOS: ${tokenizer?.eosTokenId ?: "no declarado"}")
             appendLine("Contexto declarado: ${metadata.dimensions?.contextLength ?: "no declarado"}")
-            appendLine("SHA-256 corto: ${modelFile.name.substringAfterLast('-').removeSuffix(".gguf")}")
+            appendLine("Huella SHA-256 (prefijo): $fingerprintLabel")
         }
         modelStatus.text = modelDiagnostics.trimEnd()
         chatLog.text = prefs.getString(
