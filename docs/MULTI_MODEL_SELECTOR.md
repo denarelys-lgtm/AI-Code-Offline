@@ -45,3 +45,12 @@ The app reads GGUF structured metadata before attempting native load. Unknown or
 - Automatic discovery of models outside app-private storage.
 - Automatic compatibility certification for a model based only on its repository name.
 - Deleting installed models (intentionally omitted to protect the recovery model).
+
+
+## Import integrity and chat-format diagnostics
+
+- Imported model copies are streamed to private storage while calculating SHA-256.
+- If Android reports a source size, the import is rejected unless the copied byte count matches it exactly.
+- The stored filename uses a stable SHA-256 prefix, so importing identical content again resolves to the same model file rather than creating a random duplicate.
+- The app keeps `tokenizer.chat_template` when reading structured metadata (while still skipping large token arrays) and exposes tokenizer, BOS/EOS, GGUF version, tensor count, context length, and chat-template presence in the model diagnostic.
+- A missing chat template is reported as a compatibility warning, not an automatic rejection. This alone does not prove why generation is malformed; the native runtime and actual model output still need to be tested on-device.
