@@ -20,7 +20,7 @@ import android.widget.Switch
 import android.widget.TextView
 import java.io.File
 import java.io.FileOutputStream
-import java.util.UUID
+import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var projectStatus: TextView
     private lateinit var chatLog: TextView
     private lateinit var chatInput: EditText
+    private var modelDiagnostics: String = ""
     private var aiEngine: LocalAiEngine? = null
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs by lazy { getSharedPreferences("aicodeoffline", MODE_PRIVATE) }
@@ -90,6 +91,7 @@ class MainActivity : Activity() {
         content.addView(actionButton("Cambiar modelo instalado") { chooseInstalledModel() })
         content.addView(actionButton("Añadir modelo GGUF") { chooseFile(REQUEST_MODEL) })
         content.addView(actionButton("Cargar modelo guardado") { loadSavedModel() })
+        content.addView(actionButton("Copiar diagnóstico del modelo") { copyModelDiagnostics() })
         content.addView(actionButton("Liberar memoria del modelo") { unloadModel() })
         content.addView(label("El modelo se copia al almacenamiento privado. No se incluye en el APK.", 12f, muted))
 
@@ -198,22 +200,48 @@ class MainActivity : Activity() {
                 val destination = withContext(Dispatchers.IO) {
                     val models = File(filesDir, "models").apply { mkdirs() }
                     val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                    val baseName = safeName.removeSuffix(".gguf")
-                    val target = File(models, baseName + "-" + UUID.randomUUID().toString().take(8) + ".gguf")
-                    val temporary = File(models, target.name + ".partial")
+                    val baseName = safeName.removeSuffix(".gguf").take(96).ifBlank { "model" }
+                    val temporary = File.createTempFile("gguf-import-", ".partial", models)
                     try {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        var copiedBytes = 0L
                         contentResolver.openInputStream(uri)?.use { input ->
                             FileOutputStream(temporary).use { output ->
-                                input.copyTo(output)
+                                val buffer = ByteArray(1024 * 1024)
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    if (read == 0) continue
+                                    digest.update(buffer, 0, read)
+                                    output.write(buffer, 0, read)
+                                    copiedBytes += read.toLong()
+                                }
                                 output.fd.sync()
                             }
                         } ?: error("No se pudo abrir el modelo.")
+                        require(copiedBytes >= 24L) {
+                            "El archivo está vacío o es demasiado pequeño para ser un GGUF."
+                        }
+                        if (expectedSize > 0L && copiedBytes != expectedSize) {
+                            error("Copia incompleta: Android informó $expectedSize bytes, pero se copiaron $copiedBytes bytes.")
+                        }
                         val magic = ByteArray(4)
                         val validMagic = temporary.inputStream().use { it.read(magic) == 4 &&
                             magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46)) }
                         require(validMagic) { "El archivo seleccionado no contiene una cabecera GGUF válida." }
-                        require(temporary.renameTo(target)) { "No se pudo guardar el modelo completo." }
-                        target
+
+                        val fingerprint = digest.digest().joinToString("") { "%02x".format(it) }
+                        val target = File(models, "$baseName-${fingerprint.take(16)}.gguf")
+                        if (target.exists()) {
+                            require(target.length() == copiedBytes) {
+                                "Conflicto de huella SHA-256: el archivo de destino existente tiene otro tamaño."
+                            }
+                            temporary.delete()
+                            target
+                        } else {
+                            require(temporary.renameTo(target)) { "No se pudo guardar el modelo completo." }
+                            target
+                        }
                     } finally {
                         if (temporary.exists()) temporary.delete()
                     }
@@ -226,7 +254,12 @@ class MainActivity : Activity() {
                     "Arquitectura GGUF no habilitada en este selector: " + (architecture ?: "desconocida")
                 }
                 activateModel(destination.absolutePath)
-                status.text = "Modelo añadido, validado y cargado. Los demás modelos se conservan."
+                val hasChatTemplate = !metadata.tokenizer?.chatTemplate.isNullOrBlank()
+                status.text = if (hasChatTemplate) {
+                    "Modelo añadido y cargado. La plantilla de conversación está presente."
+                } else {
+                    "Modelo cargado, pero el GGUF no declara tokenizer.chat_template. Copia el diagnóstico para revisar la compatibilidad del formato de chat."
+                }
             } catch (error: Throwable) {
                 status.text = "No se pudo cargar el modelo: " + (error.message ?: error.javaClass.simpleName)
             }
@@ -308,13 +341,30 @@ class MainActivity : Activity() {
             .putString("model_name", File(path).name)
             .putStringSet("model_paths", paths)
             .apply()
-        val description = listOfNotNull(
-            metadata.basic.name,
-            metadata.basic.sizeLabel,
-            architecture
-        ).distinct().joinToString(" • ")
-        modelStatus.text = File(path).name + " • " + formatBytes(File(path).length()) +
-            if (description.isNotBlank()) "\\n" + description else ""
+        val modelFile = File(path)
+        val tokenizer = metadata.tokenizer
+        val chatTemplate = tokenizer?.chatTemplate
+        modelDiagnostics = buildString {
+            appendLine("Archivo: ${modelFile.name}")
+            appendLine("Tamaño: ${modelFile.length()} bytes (${formatBytes(modelFile.length())})")
+            appendLine("Formato: ${metadata.version.label}")
+            appendLine("Tensores: ${metadata.tensorCount}")
+            appendLine("Entradas de metadatos: ${metadata.kvCount}")
+            appendLine("Arquitectura: ${architecture ?: "no identificada"}")
+            appendLine("Modelo de tokenizer: ${tokenizer?.model ?: "no declarado"}")
+            appendLine(
+                "Plantilla de chat: " + if (chatTemplate.isNullOrBlank()) {
+                    "AUSENTE"
+                } else {
+                    "presente (${chatTemplate.length} caracteres)"
+                }
+            )
+            appendLine("Token BOS: ${tokenizer?.bosTokenId ?: "no declarado"}")
+            appendLine("Token EOS: ${tokenizer?.eosTokenId ?: "no declarado"}")
+            appendLine("Contexto declarado: ${metadata.dimensions?.contextLength ?: "no declarado"}")
+            appendLine("SHA-256 corto: ${modelFile.name.substringAfterLast('-').removeSuffix(".gguf")}")
+        }
+        modelStatus.text = modelDiagnostics.trimEnd()
         chatLog.text = prefs.getString(
             chatHistoryKey(path),
             if (path == previousPath) prefs.getString("chat_history", "Todavía no hay mensajes.") else "Todavía no hay mensajes."
@@ -331,11 +381,28 @@ class MainActivity : Activity() {
             try {
                 status.text = "Validando y cargando el modelo guardado…"
                 activateModel(path)
-                status.text = "Modelo cargado y listo para conversar sin conexión."
+                val diagnostic = modelDiagnostics
+                status.text = if (diagnostic.contains("Plantilla de chat: AUSENTE")) {
+                    "Modelo cargado. Aviso: no se detectó plantilla de conversación en sus metadatos."
+                } else {
+                    "Modelo cargado y listo para conversar sin conexión."
+                }
             } catch (error: Throwable) {
                 status.text = "No se pudo cargar el modelo: " + (error.message ?: error.javaClass.simpleName)
             }
         }
+    }
+
+    private fun copyModelDiagnostics() {
+        if (modelDiagnostics.isBlank()) {
+            showMessage("Carga primero un modelo GGUF para generar su diagnóstico.")
+            return
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(
+            android.content.ClipData.newPlainText("Diagnóstico GGUF", modelDiagnostics)
+        )
+        showMessage("Diagnóstico copiado. Puedes pegarlo aquí en el chat.")
     }
 
     private fun runBenchmark() {
@@ -900,8 +967,8 @@ MODO EXPERIMENTAL DE ETIQUETAS INVERTIDAS:
     }
 
     private fun formatBytes(bytes: Long): String = when {
-        bytes >= 1024L * 1024 * 1024 -> "%.2f GB".format(bytes / (1024.0 * 1024 * 1024))
-        bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / (1024.0 * 1024))
+        bytes >= 1024L * 1024 * 1024 -> "%.2f GiB".format(bytes / (1024.0 * 1024 * 1024))
+        bytes >= 1024L * 1024 -> "%.1f MiB".format(bytes / (1024.0 * 1024))
         else -> "$bytes bytes"
     }
 
