@@ -735,8 +735,10 @@ class MainActivity : Activity() {
                         contextParts.joinToString("\n\n") + "\nSolicitud del usuario:\n" + prompt
                 val local = ensureEngine()
                 if (!local.isModelReady()) error("Primero carga un modelo GGUF.")
+                // The pinned llama.cpp binding accepts the system prompt only
+                // immediately after loadModel(). It is already configured by
+                // LocalAiEngine.loadModel(); do not set it again for each message.
                 withContext(Dispatchers.IO) {
-                    local.setSystemPrompt(effectiveSystemPrompt())
                     local.generate(fullPrompt).collect { token ->
                         withContext(Dispatchers.Main) {
                             chatLog.append(token)
